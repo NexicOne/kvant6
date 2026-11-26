@@ -81,7 +81,7 @@ class Reader:
 
     def take(self, n: int) -> bytes:
         """Вернуть следующие n байтов и сдвинуть курсор. Если байтов не хватает — LoadError."""
-        if len(self.data) - self.pos > n:
+        if len(self.data) - self.pos >= n:
             s = self.data[self.pos:self.pos + n]
             self.pos += n
             return s
@@ -105,13 +105,40 @@ class Reader:
 
 def load(data: bytes) -> Cartridge:
     """Разобрать картридж (формат — в главе 1 задачника).
-
     Проверить: длину, сигнатуру KVNT, SHA-256 (последние 32 байта файла).
     При любой проблеме — raise LoadError('понятное сообщение').
     """
     # TODO 1.2  Порядок полей: сигнатура, версия, владелец, тип, куча,
     #           глобальные, точка входа, пул строк, код, контрольная сумма.
-    raise NotImplementedError('Глава 1: load')
+    if len(data) < 51:
+        raise LoadError("Файл меньше минимума")
+    body, digest = data[:-32], data[-32:]
+    if not hashlib.sha256(body).digest() == digest:
+        raise LoadError("Прикольно, sha256 не совпал")
+    r = Reader(body)
+
+    signature = r.take(4)
+    if signature != MAGIC:
+        raise LoadError("Сигнатура не совпала, меняйте")
+
+    version = (r.u8(), r.u8())
+    own_len = r.u8()
+    owner = r.take(own_len).decode('utf-8')
+    kind = r.u8()
+    heap = r.u16()
+    nglobals = r.u8()
+    entry = r.u16()
+    strings = r.u16()
+    consts = []
+    for s in range(strings):
+        strlen = r.u16()
+        consts.append(r.take(strlen).decode('utf-8'))
+    code_len = r.u32()
+    code = r.take(code_len)
+    if not len(body) == r.pos:
+        raise LoadError("Где-то со строками просчитались")
+
+    return Cartridge(owner, kind, heap, nglobals, entry, consts, code, version)
 
 
 # ════════════════════════════════════════════════════════════════════════
