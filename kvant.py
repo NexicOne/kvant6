@@ -175,6 +175,21 @@ def decode(code: bytes, pc: int):
     decode(bytes([0x01, 0, 0, 0, 42]), 0)  ->  ('PUSH', [42], 5)
     decode(bytes([0x2B, 0, 8, 1]), 0)      ->  ('CALL', [8, 1], 4)
     """
+    if code[pc] in OPCODES:
+        name, f = OPCODES[code[pc]]
+        p = pc + 1
+        res = []
+        for t in f:
+            size = OPERAND_SIZE[t]
+            if t == 'i':
+                s = int.from_bytes(code[p:p+size], signed=True, byteorder="big")
+            else:
+                s = int.from_bytes(code[p : p + size], byteorder="big")
+            res.append(s)
+            p += size
+        return (name, res, p)
+    else:
+        return None
     # TODO 2.1  Не забудьте: i32 — со знаком (int.from_bytes(..., 'big', signed=True)).
     raise NotImplementedError('Глава 2: decode')
 
