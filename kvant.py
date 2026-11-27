@@ -190,8 +190,6 @@ def decode(code: bytes, pc: int):
         return (name, res, p)
     else:
         return None
-    # TODO 2.1  Не забудьте: i32 — со знаком (int.from_bytes(..., 'big', signed=True)).
-    raise NotImplementedError('Глава 2: decode')
 
 
 def disassemble(cart: Cartridge) -> str:
@@ -205,8 +203,46 @@ def disassemble(cart: Cartridge) -> str:
     Метки L_XXXX — у адресов, на которые ведут переходы/вызовы, и у точки входа.
     Неизвестный байт печатается как  ??      0x40  и разбор идёт дальше со следующего байта.
     """
-    # TODO 2.2  Сделайте два прохода: сначала соберите адреса меток, потом печатайте.
-    raise NotImplementedError('Глава 2: disassemble')
+    opforms = {name: form for name, form in OPCODES.values()}
+    labels = {cart.entry}
+    pc = 0
+
+    while pc < len(cart.code):
+        res = decode(cart.code, pc)
+        if res is None:
+            pc += 1
+            continue
+        name, args, p = res
+        for l, v in zip(opforms[name], args):
+            if l == 'a':
+                labels.add(v)
+        pc = p
+    pc = 0
+    dis = []
+    while pc < len(cart.code):
+        if pc in labels:
+            label = f"L_{pc:04X}:"
+            if pc == cart.entry:
+                label += ("    ; точка входа")
+            dis.append(label)
+        res = decode(cart.code, pc)
+        if res is None:
+            dis.append(f"  {pc:04X}  ??      0x{cart.code[pc]:02X}")
+            pc += 1
+            continue
+        name, args, p = res
+        parts = []
+        for l, v in zip(opforms[name], args):
+            parts.append(f"L_{v:04X}" if l == 'a' else str(v))
+        operands = ", ".join(parts)
+
+        line = (f"  {pc:04X}  {name:<8}{operands}")
+        if name == "PRINTS":
+            line += (f"    ; {repr(cart.consts[args[0]])}")
+        dis.append(line)
+        pc = p
+
+    return '\n'.join(dis) + '\n'
 
 
 # ════════════════════════════════════════════════════════════════════════
