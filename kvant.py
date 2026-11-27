@@ -251,23 +251,31 @@ def disassemble(cart: Cartridge) -> str:
 
 def wrap32(x: int) -> int:
     """Привести целое Python к 32-битному со знаком (отбросить старшие биты).
-
-    wrap32(2**31) -> -2147483648      wrap32(65536 * 65536) -> 0
-    """
-    # TODO 3.1  Подсказка: x & 0xFFFFFFFF, а потом разберитесь со знаком.
-    raise NotImplementedError('Глава 3: wrap32')
+    wrap32(2**31) -> -2147483648      wrap32(65536 * 65536) -> 0"""
+    f = x & 0xFFFFFFFF
+    if f & 0x80000000 != 0:
+        f -= 2**32
+    return f
 
 
 def java_div(a: int, b: int) -> int:
     """Частное, округлённое К НУЛЮ:  java_div(-7, 2) -> -3   (а -7 // 2 в Python = -4!)."""
-    # TODO 3.2  b == 0 -> raise VMError('деление на ноль')
-    raise NotImplementedError('Глава 3: java_div')
+    if b == 0:
+        raise VMError("Деление на ноль! ема")
+    res = abs(a) // abs(b)
+    if (a < 0) != (b < 0):
+        res *= -1
+    res = wrap32(res)
+    return res
 
 
 def java_mod(a: int, b: int) -> int:
     """Остаток со знаком делимого:  a - b * java_div(a, b).   java_mod(-7, 2) -> -1."""
-    # TODO 3.2
-    raise NotImplementedError('Глава 3: java_mod')
+    if b == 0:
+        raise VMError("Деление на ноль! мда")
+    res = a - b * java_div(a, b)
+    res = wrap32(res)
+    return res
 
 
 # ════════════════════════════════════════════════════════════════════════
