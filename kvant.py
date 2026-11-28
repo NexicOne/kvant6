@@ -462,21 +462,18 @@ class VM:
     # ── ГЛАВА 3: стек ───────────────────────────────────────────────────
     def push(self, v):
         """Положить значение на стек. Больше STACK_LIMIT — VMError('переполнение стека')."""
-        # TODO 3.3
         if len(self.stack) >= STACK_LIMIT:
             raise VMError("переполнение стека")
         self.stack.append(v)
 
     def pop(self):
         """Снять значение. Если стек не выше дна текущего кадра — VMError('стек пуст')."""
-        # TODO 3.3  Дно — self.frame.base
         if len(self.stack) <= self.frame.base:
             raise VMError("Стек пуст")
         return self.stack.pop()
 
     def pop_int(self) -> int:
         """Снять ЧИСЛО. Если там ссылка — VMError('ожидалось число')."""
-        # TODO 3.3
         s = self.pop()
         if not isinstance(s, int):
             raise VMError("ожидалось число")
@@ -515,7 +512,6 @@ class VM:
             self.handlers[name](res)
         except VMError as e:
             raise VMError(f"pc={pc:04X} {name}: {e}") from None
-        # TODO 3.4
 
     # ── обработчики команд ──────────────────────────────────────────────
     # Каждый получает список операндов args (может быть пустым).
@@ -533,19 +529,96 @@ class VM:
     def op_halt(self, args):
         self.halted = True
 
-    # TODO 3.5  Напишите остальные обработчики. Имена: op_pop, op_dup, op_swap,
-    #   op_add, op_sub, op_mul, op_div, op_mod, op_neg, op_eq, op_lt, op_gt, op_not,
+    # TODO 3.5  Напишите остальные обработчики. Имена: op_eq, op_lt, op_gt, op_not,
     #   op_load, op_store, op_gload, op_gstore, op_jmp, op_jz, op_jnz,
     #   op_print, op_printc, op_assert                                  (глава 3)
     #   op_call, op_ret, op_new, op_getf, op_setf, op_len, op_meminfo, op_pix (глава 4)
-    #
-    # Пример для разгона:
-    #
-    #   def op_add(self, args):
-    #       b = self.pop_int()          # вершина — второй операнд!
-    #       a = self.pop_int()
-    #       self.push(wrap32(a + b))
+    def _binary(self, f):
+        b = self.pop_int()
+        a = self.pop_int()
+        self.push(wrap32(f(a, b)))
 
+    def op_pop(self, args): self.pop()
+
+    def op_dup(self, args):
+        a = self.pop()
+        self.push(a)
+        self.push(a)
+
+    def op_swap(self, args):
+        a = self.pop()
+        b = self.pop()
+        self.push(a)
+        self.push(b)
+
+    def op_add(self, args): self._binary(lambda a, b: a + b)
+
+    def op_sub(self, args): self._binary(lambda a, b: a - b)
+
+    def op_mul(self, args): self._binary(lambda a, b: a * b)
+
+    def op_div(self, args): self._binary(lambda a, b: java_div(a, b))
+
+    def op_mod(self, args): self._binary(lambda a, b: java_mod(a, b))
+
+    def op_neg(self, args):
+        a = self.pop_int()
+        self.push(wrap32(-a))
+
+    def op_eq(self, args):
+        a = self.pop()
+        b = self.pop()
+        self.push(1 if a == b else 0)
+
+    def op_lt(self, args): self._binary(lambda a, b: int(a < b))
+
+    def op_gt(self, args): self._binary(lambda a, b: int(a > b))
+
+    def op_not(self, args):
+        a = self.pop_int()
+        self.push(1 if a == 0 else 0)
+
+    def op_load(self, args):
+        i = args[0]
+        if i > 15:
+            raise VMError(f'нет локальной переменной L[{i}]')
+        self.push(self.frame.locals[i])
+
+    def op_store(self, args):
+        i = args[0]
+        if i > 15:
+            raise VMError(f'нет локальной переменной L[{i}]')
+        self.frame.locals[i] = self.pop()
+
+    def op_gload(self, args):
+        i = args[0]
+        if i >= len(self.globals):
+            raise VMError(f'нет глобальной переменной G[{i}]')
+        self.push(self.globals[i])
+
+    def op_gstore(self, args):
+        i = args[0]
+        if i >= len(self.globals):
+            raise VMError(f'нет глобальной переменной G[{i}]')
+        self.globals[i] = self.pop()
+
+    def op_jmp(self, args): self.pc = args[0]
+
+    def op_jnz(self, args): self.pc = args[0] if not self.pop() == 0 else self.pc
+
+    def op_jz(self, args): self.pc = args[0] if self.pop() == 0 else self.pc
+
+    def op_print(self, args):
+        a = int(self.pop_int())
+        self.write(str(a))
+
+    def op_printc(self, args):
+        a = int(self.pop_int())
+        self.write(str(chr(a)))
+
+    def op_assert(self, args):
+        if int(self.pop()) == 0:
+            raise VMError(f"ASSERT {args[0]}: тест не пройден")
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
         """Все значения, с которых сборщик начинает обход:
