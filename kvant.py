@@ -326,15 +326,24 @@ class Heap:
         self.freed = 0               # сколько объектов освобождено всего
         self.log = []                # история для графика: (номер_команды, used, событие)
 
+
     def alloc(self, n: int, vm, fill=0) -> HeapObject:
         """Создать объект из n элементов (правила — глава 4, затем глава 6).
 
         vm передаётся, чтобы сборщик мог спросить у машины корни (vm.roots())
         и номер текущей команды (vm.steps) для графика.
         """
-        # TODO 4.3  Проверить n (число, 1…4096), создать HeapObject, обновить
-        #           used / peak / allocated, добавить в self.objects,
-        #           записать в self.log (vm.steps, self.used, 'alloc').
+        if not (1 <= n <= 4096):
+            raise VMError('Недопустимый размер')
+        s = HeapObject(n)
+        self.used += n + 1
+        self.peak = max(self.peak, self.used)
+        self.allocated += 1
+        self.objects.append(s)
+        self.log.append((vm.steps, self.used, 'alloc'))
+        return s
+
+
         # TODO 6.3  Перед созданием: если не no_limit и used + (n+1) > capacity —
         #           self.collect(vm); если места всё равно нет — VMError('OUT OF MEMORY').
         raise NotImplementedError('Глава 4: Heap.alloc')
@@ -482,8 +491,12 @@ class VM:
     def pop_ref(self) -> HeapObject:
         """Снять ССЫЛКУ на живой объект. Число — 'ожидалась ссылка';
         освобождённый объект — 'обращение к освобождённому объекту'."""
-        # TODO 4.3
-        raise NotImplementedError('Глава 4: VM.pop_ref')
+        v = self.pop()
+        if not isinstance(v, HeapObject):
+            raise VMError("ожидалась ссылка")
+        if not v.alive:
+            raise VMError("обращение к освобожденному объекту")
+        return v
 
     # ── ГЛАВА 3: главный цикл ───────────────────────────────────────────
     def step(self):
@@ -529,10 +542,8 @@ class VM:
     def op_halt(self, args):
         self.halted = True
 
-    # TODO 3.5  Напишите остальные обработчики. Имена: op_eq, op_lt, op_gt, op_not,
-    #   op_load, op_store, op_gload, op_gstore, op_jmp, op_jz, op_jnz,
-    #   op_print, op_printc, op_assert                                  (глава 3)
-    #   op_call, op_ret, op_new, op_getf, op_setf, op_len, op_meminfo, op_pix (глава 4)
+
+
     def _binary(self, f):
         b = self.pop_int()
         a = self.pop_int()
@@ -568,7 +579,10 @@ class VM:
     def op_eq(self, args):
         a = self.pop()
         b = self.pop()
-        self.push(1 if a == b else 0)
+        if isinstance(a, HeapObject) or isinstance(b, HeapObject):
+            self.push(1 if a is b else 0)
+        else:
+            self.push(1 if a == b else 0)
 
     def op_lt(self, args): self._binary(lambda a, b: int(a < b))
 
@@ -619,6 +633,75 @@ class VM:
     def op_assert(self, args):
         if int(self.pop()) == 0:
             raise VMError(f"ASSERT {args[0]}: тест не пройден")
+
+
+
+    def op_call(self, args):
+        adr, n = args
+        if len(self.frames) >= FRAME_LIMIT:
+            raise VMError('слишком глубокая рекурсия')
+        values = [self.pop() for _ in range(n)]
+        values.reverse()
+        frame = Frame(ret=self.pc, base=len(self.stack))
+        frame.locals[:n] = values
+        self.frames.append(frame)
+        self.pc = adr
+
+    def op_ret(self, args):
+        f = self.frame
+        if len(self.frames) == 1:
+            raise VMError("RET из главной программы")
+        v = self.pop()
+        del self.stack[f.base:]
+        self.frames.pop()
+        self.pc = f.ret
+        self.push(v)
+
+    def op_new(self, args):
+        n = self.pop_int()
+        self.push(self.heap.alloc(n, self))
+
+    def op_len(self, args):
+        ref = self.pop_ref()
+        self.push(len(ref.items))
+
+    def op_getf(self, args):
+        i = self.pop_int()
+        ref = self.pop_ref()
+        if not (0 <= i < len(ref.items)):
+            raise VMError(f"индекс {i} вне границ")
+        self.push(ref.items[i])
+
+    def op_setf(self, args):
+        v = self.pop()
+        i = self.pop_int()
+        ref = self.pop_ref()
+        if not (0 <= i < len(ref.items)):
+            raise VMError(f"индекс {i} вне границ")
+        ref.items[i] = v
+
+    def op_meminfo(self, args):
+        k = args[0]
+        h = self.heap
+        if k == 0:
+            self.push(h.gc_count)
+        elif k == 1:
+            self.push(h.used)
+        elif k == 2:
+            self.push(h.peak)
+        elif k == 3:
+            self.push(h.capacity)
+        else:
+            raise VMError(f'MEMINFO: неизвестный номер {k}')
+
+    def op_pix(self, args):
+        c = self.pop_int()
+        y = self.pop_int()
+        x = self.pop_int()
+        if not(0 <= y < 32 and 0 <= x < 32 and 0 <= c < 8):
+            raise VMError("PIX получил не те цифры")
+        self.screen[y][x] = c
+
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
         """Все значения, с которых сборщик начинает обход:
