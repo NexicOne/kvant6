@@ -346,22 +346,36 @@ class Heap:
         self.allocated += 1
         self.objects.append(s)
         self.log.append((vm.steps, self.used, 'alloc'))
+
+        if not self.no_limit and self.used + (n + 1) > self.capacity:
+            self.collect(vm)
+        if self.used + (n + 1) > self.capacity:
+            raise VMError('OUT OF MEMORY')
         return s
 
-
-        # TODO 6.3  Перед созданием: если не no_limit и used + (n+1) > capacity —
-        #           self.collect(vm); если места всё равно нет — VMError('OUT OF MEMORY').
-        raise NotImplementedError('Глава 4: Heap.alloc')
-
     def collect(self, vm):
+        self.gc_count += 1
+        self.log.append((vm.steps, self.used, 'gc_before'))
+
+        todo = [v for v in vm.roots() if isinstance(v, HeapObject)]
+        alive = []
+        while todo:
+            obj = todo.pop()
+            if obj.marked:
+                continue
+            obj.marked = True
+            todo.extend(v for v in obj.items if isinstance(v, HeapObject))
+        for obj in self.objects:
+            if obj.marked:
+                obj.marked = False
+                alive.append(obj)
+            else:
+                obj.alive = False
+                self.used -= len(obj.items) + 1
+                self.freed += 1
+        self.objects = alive
+        self.log.append((vm.steps, self.used, 'gc_after'))
         """Сборка мусора «пометка и очистка» (mark & sweep). Глава 6."""
-        # TODO 6.2  1) gc_count += 1, запись в log (vm.steps, used, 'gc_before')
-        #           2) пометка: обойти всё достижимое из vm.roots()
-        #              (без рекурсии Python — используйте список-«очередь дел»)
-        #           3) очистка: непомеченные -> alive = False, вернуть их слоты,
-        #              помеченным снять пометку
-        #           4) запись в log (vm.steps, used, 'gc_after')
-        raise NotImplementedError('Глава 6: Heap.collect')
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -711,8 +725,10 @@ class VM:
     def roots(self):
         """Все значения, с которых сборщик начинает обход:
         стек операндов, локальные ВСЕХ кадров, глобальные."""
-        # TODO 6.1  Удобно сделать генератором:  yield from self.stack  и т. д.
-        raise NotImplementedError('Глава 6: VM.roots')
+        yield from self.stack
+        for i in self.frames:
+            yield from i.locals
+        yield from self.globals
 
 
 def _short(v):
