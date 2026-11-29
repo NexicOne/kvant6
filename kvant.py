@@ -26,6 +26,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+import matplotlib.pyplot as plt
 
 # Чтобы русские буквы нормально печатались в консоли Windows.
 try:
@@ -343,7 +344,7 @@ class Heap:
 
         if not self.no_limit and self.used + (n + 1) > self.capacity:
             self.collect(vm)
-        if self.used + (n + 1) > self.capacity:
+        if not self.no_limit and self.used + (n + 1) > self.capacity:
             raise VMError('OUT OF MEMORY')
 
         s = HeapObject(n)
@@ -768,8 +769,18 @@ def save_png(screen, path, scale=10):
 
 def plot_heap(log, capacity, path):
     """График занятости кучи (глава 6). По горизонтали — номер команды, по вертикали — used."""
-    # TODO 6.4  matplotlib: точки из log, линия ёмкости (axhline), моменты сборок.
-    print('(график кучи ещё не написан — глава 6)')
+    steps = [i[0] for i in log]
+    used = [i[1] for i in log]
+
+    plt.figure(figsize=(12, 8))
+    plt.plot(steps, used, label="Занято:")
+
+    plt.xlabel("кол-во команд")
+    plt.ylabel("занято слотов кучи")
+
+    plt.grid(True, alpha=0.5)
+    plt.legend()
+    plt.savefig(path)
 
 
 BENCH_EXPECTED = 'БЕНЧМАРК: КОЛЛАЦ, N = 5000\nЛУЧШЕЕ n = 3711, ДЛИНА = 237\nСУММА ДЛИН = 387940\n'
