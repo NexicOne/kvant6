@@ -340,6 +340,12 @@ class Heap:
         """
         if not (1 <= n <= 4096):
             raise VMError('Недопустимый размер')
+
+        if not self.no_limit and self.used + (n + 1) > self.capacity:
+            self.collect(vm)
+        if self.used + (n + 1) > self.capacity:
+            raise VMError('OUT OF MEMORY')
+
         s = HeapObject(n)
         self.used += n + 1
         self.peak = max(self.peak, self.used)
@@ -347,10 +353,6 @@ class Heap:
         self.objects.append(s)
         self.log.append((vm.steps, self.used, 'alloc'))
 
-        if not self.no_limit and self.used + (n + 1) > self.capacity:
-            self.collect(vm)
-        if self.used + (n + 1) > self.capacity:
-            raise VMError('OUT OF MEMORY')
         return s
 
     def collect(self, vm):
